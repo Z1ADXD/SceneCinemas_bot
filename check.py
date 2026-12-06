@@ -14,7 +14,14 @@ FILE = "seen.json"
 
 def fetch_html(url: str) -> str:
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True)
+        browser = p.chromium.launch(
+            headless=True,
+            args=[
+                "--disable-http2",
+                "--disable-blink-features=AutomationControlled",
+                "--no-sandbox",
+            ],
+        )
         context = browser.new_context(
             user_agent=(
                 "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -22,6 +29,7 @@ def fetch_html(url: str) -> str:
                 "Chrome/124.0.0.0 Safari/537.36"
             ),
             locale="en-US",
+            ignore_https_errors=True,
         )
         page = context.new_page()
         page.set_default_timeout(45000)
