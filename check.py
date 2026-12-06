@@ -4,36 +4,47 @@ import sys
 from urllib.parse import urljoin, urlparse
 import requests
 from bs4 import BeautifulSoup
+from playwright.sync_api import sync_playwright
 
 URL = "https://egy.voxcinemas.com/movies/whatson"
 TOKEN = os.environ["TOKEN"]
 CHAT_ID = os.environ["CHAT_ID"]
 FILE = "seen.json"
 
-HEADERS = {
-    "User-Agent": (
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-        "AppleWebKit/537.36 (KHTML, like Gecko) "
-        "Chrome/124.0.0.0 Safari/537.36"
-    ),
-    "Accept-Language": "en-US,en;q=0.9,ar;q=0.8",
-}
 
-resp = requests.get(URL, timeout=25, headers=HEADERS)
-print("Status code:", resp.status_code)
+def fetch_html(url: str) -> str:
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        context = browser.new_context(
+            user_agent=(
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                "AppleWebKit/537.36 (KHTML, like Gecko) "
+                "Chrome/124.0.0.0 Safari/537.36"
+            ),
+            locale="en-US",
+        )
+        page = context.new_page()
+        page.set_default_timeout(45000)
+        page.goto(url, wait_until="domcontentloaded")
+        page.wait_for_timeout(5000)
+        html = page.content()
+        browser.close()
+        return html
 
-if resp.status_code != 200:
-    print("فشل تحميل الصفحة أو تم حظر الطلب من الموقع")
+
+try:
+    html = fetch_html(URL)
+except Exception as e:
+    print("فشل فتح الصفحة بـ Playwright:", e)
     sys.exit(1)
 
-soup = BeautifulSoup(resp.text, "html.parser")
+soup = BeautifulSoup(html, "html.parser")
 movies = {}
 
 for a in soup.select('a[href*="/movies/"]'):
     href = a.get("href", "").strip()
     path = urlparse(href).path.rstrip("/")
 
-    # استبعاد صفحة whatson نفسها وأي روابط غير صفحة فيلم مفرد
     if not path or path in ("/movies", "/movies/whatson", "/ar/movies", "/ar/movies/whatson"):
         continue
 
@@ -46,7 +57,6 @@ for a in soup.select('a[href*="/movies/"]'):
         or a.get_text(" ", strip=True)
     ).strip()
 
-    # تجاهل النصوص الفاضية أو أزرار الحجز فقط لو مفيش اسم واضح
     if title and title.lower() not in ("book", "view movie", "احجز"):
         full_url = urljoin(URL, path)
         movies[full_url] = " ".join(title.split())
@@ -54,7 +64,7 @@ for a in soup.select('a[href*="/movies/"]'):
 print("لقيت", len(movies), "فيلم")
 
 if not movies:
-    print("مفيش أفلام اتقرأت — احتمال الصفحة بتحمل بجافا سكريبت أو محمية")
+    print("مفيش أفلام اتقرأت")
     sys.exit(1)
 
 seen = set(json.load(open(FILE, encoding="utf-8"))) if os.path.exists(FILE) else None
