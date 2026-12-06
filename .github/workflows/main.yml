@@ -1,23 +1,31 @@
 name: check
+
 on:
   schedule:
-    - cron: "*/5 * * * *"
+    - cron: "*/15 * * * *"
   workflow_dispatch:
+
 permissions:
   contents: write
+
 jobs:
   run:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: pip install requests beautifulsoup4
-      - run: python check.py
+      - name: Install dependencies
+        run: |
+          pip install playwright beautifulsoup4 requests
+          playwright install chromium
+      - name: Run check script
         env:
           TOKEN: ${{ secrets.TOKEN }}
           CHAT_ID: ${{ secrets.CHAT_ID }}
-      - run: |
+        run: python check.py
+      - name: Save seen.json
+        run: |
           git config user.name bot
           git config user.email bot@users.noreply.github.com
           git add seen.json
-          git commit -m update || true
+          git commit -m "update" || true
           git push || true
